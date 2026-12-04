@@ -36,7 +36,9 @@
     "import:missing-master": "ts-node -r tsconfig-paths/register src/jobs/import-missing-master-products.main.ts",
     "import:missing-master:prod": "node dist/jobs/import-missing-master-products.main.js",
     "reclassify:designhof-tables": "ts-node -r tsconfig-paths/register src/jobs/reclassify-designhof-tables.main.ts",
-    "reclassify:designhof-tables:prod": "node dist/jobs/reclassify-designhof-tables.main.js"
+    "reclassify:designhof-tables:prod": "node dist/jobs/reclassify-designhof-tables.main.js",
+    "import:maria-reyes": "ts-node -r tsconfig-paths/register src/jobs/import-maria-reyes.main.ts",
+    "import:maria-reyes:prod": "node dist/jobs/import-maria-reyes.main.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1081.0",
