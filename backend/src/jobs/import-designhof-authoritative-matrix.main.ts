@@ -33,7 +33,7 @@ type Product = {
   archived_at: Date | null;
   removed_at: Date | null;
 };
-type Category = { id: string; name: string; slug: string };
+type Category = { id: string; name: string; slug: string; product_count: number };
 type LiveState = {
   id: string;
   name: string;
@@ -200,7 +200,10 @@ async function main(): Promise<void> {
     }
 
     const existingCategories = await em.execute<Category[]>(
-      `select id,name,slug from categories where organization_id=?::uuid and archived_at is null and removed_at is null`,
+      `select c.id,c.name,c.slug,count(pc.product_id)::int product_count
+         from categories c left join product_categories pc on pc.category_id=c.id
+        where c.organization_id=?::uuid and c.archived_at is null and c.removed_at is null
+        group by c.id,c.name,c.slug`,
       [organization.id],
     );
     const categoriesByNormalized = new Map<string, Category[]>();
@@ -211,16 +214,29 @@ async function main(): Promise<void> {
     const requestedNames = [...new Set(rows.flatMap((row) => row.categories))];
     const categoryByRequestedName = new Map<string, Category>();
     const categoryRenames: Array<{ id: string; from: string; to: string; slug: string }> = [];
+    const categoryDisambiguations: Array<{ requested: string; selectedId: string; selectedSlug: string; productCount: number; candidates: number }> = [];
     for (const requested of requestedNames) {
       const candidates = categoriesByNormalized.get(normalize(requested)) ?? [];
       const exactCandidates = candidates.filter((candidate) => candidate.name === requested);
-      const selected = exactCandidates.length === 1 ? exactCandidates[0] : candidates.length === 1 ? candidates[0] : undefined;
+      const eligible = exactCandidates.length ? exactCandidates : candidates;
+      const highestProductCount = Math.max(...eligible.map((candidate) => candidate.product_count));
+      const dominantCandidates = eligible.filter((candidate) => candidate.product_count === highestProductCount);
+      const selected = dominantCandidates.length === 1 ? dominantCandidates[0] : undefined;
       if (!selected) {
         throw new Error(
-          `Categoría "${requested}": se encontraron ${candidates.length} equivalencias normalizadas y ${exactCandidates.length} exactas`,
+          `Categoría "${requested}": ${candidates.length} equivalencias normalizadas, ${exactCandidates.length} exactas y empate entre ${dominantCandidates.length} dominantes`,
         );
       }
       categoryByRequestedName.set(requested, selected);
+      if (eligible.length > 1) {
+        categoryDisambiguations.push({
+          requested,
+          selectedId: selected.id,
+          selectedSlug: selected.slug,
+          productCount: selected.product_count,
+          candidates: eligible.length,
+        });
+      }
       if (selected.name !== requested) categoryRenames.push({ id: selected.id, from: selected.name, to: requested, slug: selected.slug });
     }
 
@@ -281,6 +297,7 @@ async function main(): Promise<void> {
       },
       creates: creates.map((row) => ({ excelRow: row.excelRow, name: row.name, sku: row.sku, manufacturerCode: row.manufacturerCode })),
       categoryRenames,
+      categoryDisambiguations,
       outsideStock,
     });
     if (args.mode === 'plan') {
