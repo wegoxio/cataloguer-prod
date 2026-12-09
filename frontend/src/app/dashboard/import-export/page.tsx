@@ -11,6 +11,7 @@ import { useT } from '../../../lib/i18n';
 import { useToast } from '../../../components/ui/toast';
 import Button from '../../../components/ui/button';
 import { IMPORT_WIZARD_PATH } from '../../../features/import-export/wizard-route';
+import { DesignhofMatrixImporter } from '../../../features/import-export/designhof-matrix-importer';
 
 /**
  * Import / Export.
@@ -66,7 +67,7 @@ export default function ImportExportPage() {
         <div>
           <h2 className="text-xl font-bold text-slate-800">{t('Import / Export')}</h2>
           <p className="text-xs text-slate-500 mt-1">
-            {t('Bring any CSV into your catalog — you approve what was read before it imports')}
+            Actualiza el catálogo mediante la matriz DesignHof o utiliza el asistente para otros formatos.
           </p>
         </div>
         {/*
@@ -89,6 +90,8 @@ export default function ImportExportPage() {
         {/* Where `Save and exit` comes back to. Above the start button,
             because somebody returning to finish a file should not have to read
             past an invitation to upload it again. */}
+      {mayImport && accessToken ? <DesignhofMatrixImporter token={accessToken} /> : null}
+
         {mayImport && accessToken ? <DraftImports token={accessToken} /> : null}
 
       {/* Smart import is ALWAYS shown, and disabled when the reader's role

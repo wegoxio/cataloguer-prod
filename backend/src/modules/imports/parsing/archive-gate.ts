@@ -347,8 +347,14 @@ export function openArchive(
     throw new ArchiveRejected('DEADLINE', 'The workbook took too long to inspect.');
   }
 
-  if (!options.allowActiveContent && census.activeContent.length > 0) {
-    const kinds = [...new Set(census.activeContent.map((a) => a.kind))];
+  // Printer settings are inert workbook metadata. They are still reported by
+  // the census, but our value reader never opens their binary payload and the
+  // archive budgets already bound it. Excel commonly adds this part merely by
+  // saving a printable worksheet, so treating it like a macro or remote link
+  // rejects otherwise passive business matrices.
+  const blockingContent = census.activeContent.filter((finding) => finding.kind !== 'PRINTER_SETTINGS');
+  if (!options.allowActiveContent && blockingContent.length > 0) {
+    const kinds = [...new Set(blockingContent.map((a) => a.kind))];
     throw new ArchiveRejected('ACTIVE_CONTENT', describeActiveContentRefusal(kinds));
   }
 

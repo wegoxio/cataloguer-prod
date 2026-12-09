@@ -85,7 +85,7 @@ const NAV_ITEMS: NavItem[] = [
   // P5-A2 family 4: the screen carries an organization-wide import workflow
   // and a read-only export, and EDITOR/VIEWER hold neither — the item had no
   // role gate at all, so they reached a page that refuses them.
-  { href: '/dashboard/import-export', label: 'Import / Export', icon: Package, capability: 'importExport', hideKey: 'IMPORT_EXPORT', catalogWork: true, temporarilyHidden: true },
+  { href: '/dashboard/import-export', label: 'Import / Export', icon: Package, capability: 'importExport', hideKey: 'IMPORT_EXPORT', catalogWork: true },
   // P5-A2 family 6: staffing belongs to the manager too, so the nav follows the
   // shared capability instead of the SUPER_ADMIN|ADMIN guess.
   { href: '/dashboard/users', label: 'Team', icon: UserCog, capability: 'team' },

@@ -35,6 +35,8 @@ import { OrmExecutionStore } from './execution/orm-execution-store';
 import { ImportLeaseService } from './worker/import-lease.service';
 import { ImportRunnerService } from './runner/import-runner.service';
 import { ProductRelationshipsApplier } from './runner/product-relationships.applier';
+import { DesignhofMatrixImportService } from './designhof-matrix/designhof-matrix-import.service';
+import { CatalogueRevalidationService } from '../../common/catalogue-revalidation/catalogue-revalidation.service';
 
 @Module({
   imports: [
@@ -75,6 +77,8 @@ import { ProductRelationshipsApplier } from './runner/product-relationships.appl
     ImportLeaseService,
     ImportRunnerService,
     ProductRelationshipsApplier,
+    DesignhofMatrixImportService,
+    CatalogueRevalidationService,
   ],
   // Exported so a job entrypoint can resolve the runner from the application
   // context and call `drainOnce()`. Nothing in the serving path drains queues.
