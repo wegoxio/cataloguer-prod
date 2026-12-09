@@ -486,6 +486,20 @@ export class DesignhofMatrixImportService {
       }
     }
 
+    const sourceRowsByProduct = new Map<string, number[]>();
+    for (const [excelRow, product] of productsByRow) {
+      if (!product) continue;
+      sourceRowsByProduct.set(product.id, [...(sourceRowsByProduct.get(product.id) ?? []), excelRow]);
+    }
+    for (const [productId, sourceRows] of sourceRowsByProduct) {
+      if (sourceRows.length < 2) continue;
+      issues.push({
+        severity: 'ERROR',
+        code: 'DUPLICATE_PRODUCT_TARGET',
+        message: `Las filas ${sourceRows.join(', ')} apuntan al mismo producto (${productId}). Conserva una sola fila o corrige sus identificadores.`,
+      });
+    }
+
     const existingCategories = await em.execute<Category[]>(
       `select c.id,c.name,c.slug,count(pc.product_id)::int product_count from categories c
         left join product_categories pc on pc.category_id=c.id
