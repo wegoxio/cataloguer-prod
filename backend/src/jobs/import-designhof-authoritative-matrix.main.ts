@@ -213,9 +213,15 @@ async function main(): Promise<void> {
     const categoryRenames: Array<{ id: string; from: string; to: string; slug: string }> = [];
     for (const requested of requestedNames) {
       const candidates = categoriesByNormalized.get(normalize(requested)) ?? [];
-      if (candidates.length !== 1) throw new Error(`Categoría "${requested}": se encontraron ${candidates.length} equivalencias`);
-      categoryByRequestedName.set(requested, candidates[0]);
-      if (candidates[0].name !== requested) categoryRenames.push({ id: candidates[0].id, from: candidates[0].name, to: requested, slug: candidates[0].slug });
+      const exactCandidates = candidates.filter((candidate) => candidate.name === requested);
+      const selected = exactCandidates.length === 1 ? exactCandidates[0] : candidates.length === 1 ? candidates[0] : undefined;
+      if (!selected) {
+        throw new Error(
+          `Categoría "${requested}": se encontraron ${candidates.length} equivalencias normalizadas y ${exactCandidates.length} exactas`,
+        );
+      }
+      categoryByRequestedName.set(requested, selected);
+      if (selected.name !== requested) categoryRenames.push({ id: selected.id, from: selected.name, to: requested, slug: selected.slug });
     }
 
     const outsideStock = await em.execute<Array<{ product_id: string; quantity: number }>>(
