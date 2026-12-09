@@ -3,15 +3,6 @@ name: Production DesignHof authoritative matrix
 on:
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: Private draft release containing the approved XLSX
-        required: true
-        type: string
-      asset_name:
-        description: XLSX asset name
-        required: true
-        default: designhof-catalogo-produccion-actualizado.xlsx
-        type: string
       execute:
         description: Execute the transaction after the production preflight
         required: true
@@ -52,35 +43,24 @@ jobs:
           echo "::error::The exact backend release is not healthy"
           exit 1
 
-      - name: Download the private approved matrix
+      - name: Reconstruct the approved matrix from temporary encrypted secrets
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          ASSET_NAME: ${{ inputs.asset_name }}
+          CHUNK_01: ${{ secrets.DESIGNHOF_MATRIX_CHUNK_01 }}
+          CHUNK_02: ${{ secrets.DESIGNHOF_MATRIX_CHUNK_02 }}
+          CHUNK_03: ${{ secrets.DESIGNHOF_MATRIX_CHUNK_03 }}
+          CHUNK_04: ${{ secrets.DESIGNHOF_MATRIX_CHUNK_04 }}
+          CHUNK_05: ${{ secrets.DESIGNHOF_MATRIX_CHUNK_05 }}
+          CHUNK_06: ${{ secrets.DESIGNHOF_MATRIX_CHUNK_06 }}
+          CHUNK_07: ${{ secrets.DESIGNHOF_MATRIX_CHUNK_07 }}
+          CHUNK_08: ${{ secrets.DESIGNHOF_MATRIX_CHUNK_08 }}
         run: |
           set -euo pipefail
-          release_json="$RUNNER_TEMP/designhof-release.json"
-          curl --fail --silent --show-error --location \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$release_json"
-          asset_url="$(python3 - "$release_json" "$ASSET_NAME" <<'PY'
-          import json, sys
-          release = json.load(open(sys.argv[1], encoding='utf-8'))
-          matches = [asset['url'] for asset in release.get('assets', []) if asset.get('name') == sys.argv[2]]
-          if len(matches) != 1:
-              raise SystemExit(f'Expected one asset {sys.argv[2]!r}, found {len(matches)}')
-          print(matches[0])
-          PY
-          )"
-          matrix="$RUNNER_TEMP/$ASSET_NAME"
-          curl --fail --silent --show-error --location \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/octet-stream" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "$asset_url" --output "$matrix"
+          matrix="$RUNNER_TEMP/designhof-catalogo-produccion-actualizado.xlsx"
+          for name in CHUNK_01 CHUNK_02 CHUNK_03 CHUNK_04 CHUNK_05 CHUNK_06 CHUNK_07 CHUNK_08; do
+            [ -n "${!name:-}" ] || { echo "::error::Missing temporary encrypted matrix chunk $name"; exit 1; }
+          done
+          printf '%s' "$CHUNK_01$CHUNK_02$CHUNK_03$CHUNK_04$CHUNK_05$CHUNK_06$CHUNK_07$CHUNK_08" | base64 --decode > "$matrix"
           test -s "$matrix"
           echo "MATRIX_FILE=$matrix" >> "$GITHUB_ENV"
 
