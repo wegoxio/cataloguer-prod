@@ -341,11 +341,11 @@ async function main(): Promise<void> {
           );
         }
         touchedIds.push(productId);
-        await tem.execute(`delete from product_categories where product_id=?::uuid and organization_id=?::uuid`, [productId, organization.id]);
+        await tem.execute(`delete from product_categories where product_id=?::uuid`, [productId]);
         for (const categoryName of row.categories) {
           await tem.execute(
-            `insert into product_categories(product_id,category_id,organization_id) values (?::uuid,?::uuid,?::uuid)`,
-            [productId, categoryByRequestedName.get(categoryName)!.id, organization.id],
+            `insert into product_categories(product_id,category_id) values (?::uuid,?::uuid)`,
+            [productId, categoryByRequestedName.get(categoryName)!.id],
           );
         }
         await tem.execute(
