@@ -83,7 +83,7 @@ jobs:
       - name: Create an immediate database backup
         if: ${{ inputs.execute }}
         shell: bash
-        run: sudo /opt/cataloguer/backup-postgres.sh
+        run: bash /opt/cataloguer/backup-postgres.sh
 
       - name: Apply authoritative matrix
         if: ${{ inputs.execute }}
