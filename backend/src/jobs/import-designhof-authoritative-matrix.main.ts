@@ -129,7 +129,6 @@ async function readMatrix(file: string): Promise<MatrixRow[]> {
     const salePrice = numeric(value('salePrice'), 'Precio de oferta', excelRow, true);
     if ((price !== null && price < 0) || (salePrice !== null && salePrice < 0)) throw new Error(`Fila ${excelRow}: precio negativo`);
     const categories = [...new Set(clean(value('categories')).split('|').map(clean).filter(Boolean))];
-    if (!categories.length) throw new Error(`Fila ${excelRow}: no tiene categorías`);
     rows.push({
       excelRow,
       platformId: nullable(value('platformId')),
@@ -269,6 +268,7 @@ async function main(): Promise<void> {
         rowsChanging: rowChanges.length + creates.length,
         rowsAlreadyExact: rows.length - rowChanges.length - creates.length,
         blankRegularPricesPreserved: rows.filter((row) => row.price === null).length,
+        uncategorizedRowsKeptUncategorized: rows.filter((row) => row.categories.length === 0).length,
         untouchedProducts: (await em.execute<Array<{ n: number }>>(`select count(*)::int n from products where organization_id=?::uuid`, [organization.id]))[0].n - updates.length,
         categoryRenames: categoryRenames.length,
         productsWithAvailableStockOutsideStore: outsideStock.length,
