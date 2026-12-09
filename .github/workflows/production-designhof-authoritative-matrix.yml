@@ -83,7 +83,25 @@ jobs:
       - name: Create an immediate database backup
         if: ${{ inputs.execute }}
         shell: bash
-        run: bash /opt/cataloguer/backup-postgres.sh
+        run: |
+          set -euo pipefail
+          postgres_container="$(docker ps --filter label=com.docker.compose.service=postgres --format '{{.ID}}' | head -n 1)"
+          [ -n "$postgres_container" ] || { echo "::error::PostgreSQL container not found"; exit 1; }
+          previous_uri="$(journalctl -u cataloguer-backup.service --no-pager -n 200 2>/dev/null \
+            | sed -n 's|^.*Backup uploaded: \(s3://.*/backups/postgres/.*/\)[^/]*$|\1|p' \
+            | tail -n 1)"
+          [ -n "$previous_uri" ] || { echo "::error::Could not resolve the established private backup destination"; exit 1; }
+          timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          backup="$RUNNER_TEMP/designhof-pre-import-${GITHUB_RUN_ID}.sql.gz"
+          backup_uri="${previous_uri}${timestamp}-designhof-matrix.sql.gz"
+          docker exec "$postgres_container" sh -ec \
+            'pg_dump --clean --if-exists --no-owner --no-privileges --username "$POSTGRES_USER" --dbname "$POSTGRES_DB"' \
+            | gzip -9 > "$backup"
+          test -s "$backup"
+          gzip -t "$backup"
+          aws s3 cp "$backup" "$backup_uri" --only-show-errors
+          rm -f "$backup"
+          echo "Backup uploaded to the established private S3 destination."
 
       - name: Apply authoritative matrix
         if: ${{ inputs.execute }}
