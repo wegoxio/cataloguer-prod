@@ -18,7 +18,7 @@ type MatrixRow = {
   name: string;
   description: string | null;
   categories: string[];
-  price: number;
+  price: number | null;
   salePrice: number | null;
   stock: number;
   sku: string | null;
@@ -122,9 +122,12 @@ async function readMatrix(file: string): Promise<MatrixRow[]> {
     if (!name) throw new Error(`Fila ${excelRow}: falta el nombre`);
     const stock = numeric(value('stock'), 'Stock disponible', excelRow)!;
     if (!Number.isInteger(stock) || stock < 0) throw new Error(`Fila ${excelRow}: stock inválido ${stock}`);
-    const price = numeric(value('price'), 'Precio regular', excelRow)!;
+    // A blank regular price means "leave the current base price unchanged".
+    // It must not become zero: the approved matrix contains 13 legacy rows
+    // whose real production prices are populated but whose cells are blank.
+    const price = numeric(value('price'), 'Precio regular', excelRow, true);
     const salePrice = numeric(value('salePrice'), 'Precio de oferta', excelRow, true);
-    if (price < 0 || (salePrice !== null && salePrice < 0)) throw new Error(`Fila ${excelRow}: precio negativo`);
+    if ((price !== null && price < 0) || (salePrice !== null && salePrice < 0)) throw new Error(`Fila ${excelRow}: precio negativo`);
     const categories = [...new Set(clean(value('categories')).split('|').map(clean).filter(Boolean))];
     if (!categories.length) throw new Error(`Fila ${excelRow}: no tiene categorías`);
     rows.push({
@@ -247,7 +250,7 @@ async function main(): Promise<void> {
       if (!state) return true;
       const expectedCategories = [...row.categories].sort((a, b) => a.localeCompare(b, 'es'));
       return state.name !== row.name || state.description !== row.description || state.sku !== row.sku ||
-        state.manufacturer_code !== row.manufacturerCode || Number(state.price) !== row.price ||
+        state.manufacturer_code !== row.manufacturerCode || (row.price !== null && Number(state.price) !== row.price) ||
         (state.sale_price === null ? null : Number(state.sale_price)) !== row.salePrice || state.stock !== row.stock ||
         state.status !== 'PUBLISHED' || !state.track_inventory || !state.store_published || !state.store_track_inventory ||
         state.store_price !== null || state.store_sale_price !== null ||
@@ -265,6 +268,7 @@ async function main(): Promise<void> {
         creates: creates.length,
         rowsChanging: rowChanges.length + creates.length,
         rowsAlreadyExact: rows.length - rowChanges.length - creates.length,
+        blankRegularPricesPreserved: rows.filter((row) => row.price === null).length,
         untouchedProducts: (await em.execute<Array<{ n: number }>>(`select count(*)::int n from products where organization_id=?::uuid`, [organization.id]))[0].n - updates.length,
         categoryRenames: categoryRenames.length,
         productsWithAvailableStockOutsideStore: outsideStock.length,
@@ -291,6 +295,7 @@ async function main(): Promise<void> {
       for (const row of rows) {
         let productId = row.platformId ?? resolvedNew.get(row.excelRow)?.id ?? null;
         if (!productId) {
+          if (row.price === null) throw new Error(`Fila ${row.excelRow}: un producto nuevo necesita precio regular`);
           productId = randomUUID();
           let productSlug = slugify(row.name) || 'producto';
           const collision: Array<{ n: number }> = await tem.execute(
@@ -307,7 +312,7 @@ async function main(): Promise<void> {
         } else {
           await tem.execute(
             `update products set name=?,description=?,sku=?,manufacturer_code=?,status='PUBLISHED',sale_mode='DIRECT',
-              price=?::numeric,sale_price=?::numeric,track_inventory=true,archived_at=null,updated_at=now()
+              price=coalesce(?::numeric,price),sale_price=?::numeric,track_inventory=true,archived_at=null,updated_at=now()
               where id=?::uuid and organization_id=?::uuid and removed_at is null`,
             [row.name, row.description, row.sku, row.manufacturerCode, row.price, row.salePrice, productId, organization.id],
           );
@@ -352,7 +357,7 @@ async function main(): Promise<void> {
       `select count(*)::int total,
               count(*) filter(where p.status='PUBLISHED' and sp.published=true and sp.track_inventory=true
                 and p.name=m.name and p.description is not distinct from m.description
-                and p.price=m.price and p.sale_price is not distinct from m.sale_price
+                and (m.price is null or p.price=m.price) and p.sale_price is not distinct from m.sale_price
                 and p.sku is not distinct from m.sku and p.manufacturer_code is not distinct from m.manufacturer_code
                 and coalesce((select sum(b.quantity) from inventory_balances b where b.organization_id=p.organization_id
                   and b.product_id=p.id and b.physical_condition='GOOD' and b.operational_state='AVAILABLE'),0)=m.stock
