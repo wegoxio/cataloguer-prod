@@ -22,6 +22,7 @@ import { ColumnProfile } from './column-profile';
 
 export type TargetField =
   | 'name'
+  | 'platformId'
   | 'sku'
   | 'manufacturerCode'
   | 'externalId'
@@ -78,6 +79,7 @@ export interface FieldProposal {
  */
 const HEADER_TERMS: Record<TargetField, string[]> = {
   name: ['name', 'nombre', 'title', 'titulo', 'producto', 'product', 'descripcion corta del producto'],
+  platformId: ['id plataforma no editar', 'id plataforma', 'cataloguer id', 'product id cataloguer'],
   sku: ['sku', 'codigo interno', 'internal code', 'referencia interna'],
   manufacturerCode: [
     'manufacturer code',

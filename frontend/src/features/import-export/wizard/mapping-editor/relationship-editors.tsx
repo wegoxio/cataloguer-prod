@@ -51,6 +51,7 @@ export interface CategoryRuleValue {
   pathSeparator: string;
   listSeparator?: string;
   createMissing: boolean;
+  replaceExisting?: boolean;
 }
 
 export interface StoreRuleValue {
@@ -311,6 +312,21 @@ export function CategoryEditor({
               <span className="mt-0.5 block text-slate-500">
                 Leave this off to import only into categories you already have. A typo in one row would otherwise
                 become a permanent category.
+              </span>
+            </label>
+          </div>
+          <div className="flex items-start gap-2">
+            <input
+              id="replace-existing-categories"
+              type="checkbox"
+              checked={value.replaceExisting ?? false}
+              onChange={(event) => onChange({ ...value, replaceExisting: event.target.checked })}
+              className="mt-0.5"
+            />
+            <label htmlFor="replace-existing-categories" className="text-xs text-slate-700">
+              Replace each product&apos;s existing categories with exactly those in this file
+              <span className="mt-0.5 block text-amber-700">
+                Use only when the spreadsheet is the authoritative catalogue matrix. Products absent from the file are untouched.
               </span>
             </label>
           </div>

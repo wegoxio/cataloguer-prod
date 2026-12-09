@@ -16,6 +16,11 @@ describe('header normalization', () => {
 });
 
 describe('field proposals', () => {
+  it('recognizes the authoritative Cataloguer id column used by the DesignHof matrix', () => {
+    expect(proposeField(col('ID plataforma (no editar)', ['0d4b8db0-0000-4000-8000-000000000001'])).field).toBe(
+      'platformId',
+    );
+  });
   it('proposes a field and SAYS WHY, rather than asserting a match', () => {
     const p = proposeField(col('Nombre', ['Silla', 'Mesa']));
     expect(p.field).toBe('name');

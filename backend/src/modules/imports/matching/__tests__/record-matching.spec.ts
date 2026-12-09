@@ -31,6 +31,28 @@ describe('identity normalization', () => {
 });
 
 describe('matching priority', () => {
+  it('uses Cataloguer platform id before every imported or human-entered identifier', () => {
+    const r = matchRow(
+      { platformId: 'prod-platform', externalId: 'old-source', sku: 'WRONG', manufacturerCode: 'WRONG' },
+      lookups({
+        byPlatformId: (id) => (id === 'prod-platform' ? product({ id }) : null),
+        byPriorSourceIdentity: () => 'another-product',
+        bySku: () => product({ id: 'yet-another-product' }),
+      }),
+    );
+    expect(r).toMatchObject({ decision: 'UPDATE', targetId: 'prod-platform', provenance: 'PLATFORM_ID' });
+  });
+
+  it('fails closed when a supplied platform id is not a live product of this company', () => {
+    const r = matchRow(
+      { platformId: 'deleted-or-foreign', sku: 'A-1', name: 'Silla' },
+      lookups({ byPlatformId: () => null, bySku: () => product() }),
+    );
+    expect(r.decision).toBe('UNRESOLVED');
+    expect(r.targetId).toBeNull();
+    expect(r.reasons.join(' ')).toMatch(/not a live product in this company/i);
+  });
+
   it('prefers a prior source identity above everything else', () => {
     // The only key the real WooCommerce export carries, since all 841 of its
     // SKUs are blank.

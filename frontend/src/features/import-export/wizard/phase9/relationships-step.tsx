@@ -58,7 +58,13 @@ export interface RelationshipDecisions {
    * here on the operator's behalf.
    */
   stores?: { storeIds: string[] };
-  categories?: { columnIndex: number; pathSeparator: string; createMissing: boolean };
+  categories?: {
+    columnIndex: number;
+    pathSeparator: string;
+    listSeparator?: string;
+    createMissing: boolean;
+    replaceExisting?: boolean;
+  };
 }
 
 /** What the mapping implies this step must ask about. */

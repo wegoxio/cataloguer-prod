@@ -24,6 +24,7 @@
  */
 
 export type MatchProvenance =
+  | 'PLATFORM_ID'
   | 'PRIOR_SOURCE_IDENTITY'
   | 'INTERNAL_SKU'
   | 'MANUFACTURER_CODE'
@@ -41,6 +42,8 @@ export interface CandidateRecord {
 }
 
 export interface RowIdentity {
+  /** Cataloguer's own product id. When present it is authoritative. */
+  platformId?: string | null;
   /** Identifier the source system assigned, e.g. a WooCommerce post id. */
   externalId?: string | null;
   sku?: string | null;
@@ -50,6 +53,8 @@ export interface RowIdentity {
 }
 
 export interface MatchLookups {
+  /** Exact product id, already scoped to the current organization. */
+  byPlatformId?(id: string): CandidateRecord | null;
   /**
    * `(sourceSystem, externalId)` → record id, from previous imports.
    *
@@ -115,6 +120,31 @@ export function matchRow(
       provenance: 'USER_SELECTED',
       confidence: 1,
       reasons: ['a person chose this record for this row'],
+    };
+  }
+
+  // Cataloguer's own id is the strongest machine identity a matrix can carry.
+  // If it is present but is not a product of this organization we STOP: falling
+  // through to a name or supplier code could overwrite the wrong product or
+  // turn a stale/deleted id into an unintended creation.
+  const platformId = (identity.platformId ?? '').toString().trim();
+  if (platformId) {
+    const candidate = lookups.byPlatformId?.(platformId) ?? null;
+    if (!candidate) {
+      return {
+        decision: 'UNRESOLVED',
+        targetId: null,
+        provenance: null,
+        confidence: 0,
+        reasons: [`platform id "${platformId}" is not a live product in this company`],
+      };
+    }
+    return {
+      decision: 'UPDATE',
+      targetId: candidate.id,
+      provenance: 'PLATFORM_ID',
+      confidence: 1,
+      reasons: [`platform id "${platformId}" identifies this product exactly`],
     };
   }
 
@@ -296,7 +326,7 @@ export function matchRow(
  */
 export interface InternalDuplicate {
   key: string;
-  field: 'sku' | 'externalId' | 'manufacturerCode';
+  field: 'platformId' | 'sku' | 'externalId' | 'manufacturerCode';
   rows: number[];
 }
 
@@ -305,7 +335,7 @@ export function findInternalDuplicates(rows: { rowNumber: number; identity: RowI
 
   // Manufacturer code is deliberately NOT checked here: repeating it across
   // rows is legitimate, and flagging it would bury the real duplicates.
-  for (const field of ['sku', 'externalId'] as const) {
+  for (const field of ['platformId', 'sku', 'externalId'] as const) {
     const seen = new Map<string, number[]>();
     for (const { rowNumber, identity } of rows) {
       const raw = (identity[field] ?? '').toString().trim();

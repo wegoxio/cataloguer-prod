@@ -59,6 +59,8 @@ export interface CategoryRule {
    * one row into a permanent branch of somebody's catalogue.
    */
   createMissing: boolean;
+  /** Replace the product's category set with exactly the non-blank paths in this row. */
+  replaceExisting?: boolean;
 }
 
 /** A column that fills an activated specification. */

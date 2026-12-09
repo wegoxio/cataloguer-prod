@@ -32,6 +32,11 @@ import type { ImportType } from '../mapping/mapping-state';
 
 /** Shared entries, so a field means the same thing wherever it is offered. */
 const NAME: FieldOption = { value: 'name', label: 'Name' };
+const PLATFORM_ID: FieldOption = {
+  value: 'platformId',
+  label: 'Cataloguer product ID',
+  help: 'The existing product ID exported by Cataloguer. It is the safest way to update the exact product.',
+};
 
 const SKU: FieldOption = {
   value: 'sku',
@@ -114,6 +119,7 @@ export const FIELD_CATALOGUE: Record<ImportType, FieldOption[]> = {
    */
   PRODUCTS: [
     required(NAME),
+    PLATFORM_ID,
     SKU,
     MANUFACTURER_CODE,
     EXTERNAL_ID,

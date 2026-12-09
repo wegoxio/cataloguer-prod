@@ -1,0 +1,146 @@
+name: Production DesignHof authoritative matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Private draft release containing the approved XLSX
+        required: true
+        type: string
+      asset_name:
+        description: XLSX asset name
+        required: true
+        default: designhof-catalogo-produccion-actualizado.xlsx
+        type: string
+      execute:
+        description: Execute the transaction after the production preflight
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-designhof-authoritative-matrix
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: [self-hosted, Linux, X64, cataloguer-prod]
+    environment: production
+    timeout-minutes: 60
+    steps:
+      - name: Locate the exact healthy backend release
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected_image="cataloguer-backend:${GITHUB_SHA}"
+          for attempt in $(seq 1 120); do
+            container="$(docker ps --filter label=com.docker.compose.service=backend --format '{{.ID}}' | head -n 1)"
+            if [ -n "$container" ]; then
+              image="$(docker inspect --format '{{.Config.Image}}' "$container")"
+              health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container")"
+              if [ "$image" = "$expected_image" ] && [ "$health" = healthy ]; then
+                echo "BACKEND_CONTAINER=$container" >> "$GITHUB_ENV"
+                exit 0
+              fi
+              echo "Attempt $attempt: image=$image health=$health; waiting for $expected_image"
+            fi
+            sleep 5
+          done
+          echo "::error::The exact backend release is not healthy"
+          exit 1
+
+      - name: Download the private approved matrix
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          set -euo pipefail
+          release_json="$RUNNER_TEMP/designhof-release.json"
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$release_json"
+          asset_url="$(python3 - "$release_json" "$ASSET_NAME" <<'PY'
+          import json, sys
+          release = json.load(open(sys.argv[1], encoding='utf-8'))
+          matches = [asset['url'] for asset in release.get('assets', []) if asset.get('name') == sys.argv[2]]
+          if len(matches) != 1:
+              raise SystemExit(f'Expected one asset {sys.argv[2]!r}, found {len(matches)}')
+          print(matches[0])
+          PY
+          )"
+          matrix="$RUNNER_TEMP/$ASSET_NAME"
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/octet-stream" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$asset_url" --output "$matrix"
+          test -s "$matrix"
+          echo "MATRIX_FILE=$matrix" >> "$GITHUB_ENV"
+
+      - name: Copy matrix into the backend container
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec "$BACKEND_CONTAINER" rm -rf /tmp/designhof-matrix-import
+          docker exec "$BACKEND_CONTAINER" mkdir -p /tmp/designhof-matrix-import
+          docker cp "$MATRIX_FILE" "$BACKEND_CONTAINER:/tmp/designhof-matrix-import/designhof.xlsx"
+
+      - name: Production preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec "$BACKEND_CONTAINER" node dist/jobs/import-designhof-authoritative-matrix.main.js plan \
+            --workbook /tmp/designhof-matrix-import/designhof.xlsx \
+            --report-dir /tmp/designhof-matrix-import/reports
+
+      - name: Create an immediate database backup
+        if: ${{ inputs.execute }}
+        shell: bash
+        run: sudo /opt/cataloguer/backup-postgres.sh
+
+      - name: Apply authoritative matrix
+        if: ${{ inputs.execute }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec "$BACKEND_CONTAINER" node dist/jobs/import-designhof-authoritative-matrix.main.js execute \
+            --workbook /tmp/designhof-matrix-import/designhof.xlsx \
+            --report-dir /tmp/designhof-matrix-import/reports \
+            --confirm IMPORT_DESIGNHOF_MATRIX_2026_12_09
+
+      - name: Verify idempotency with a second plan
+        if: ${{ inputs.execute }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec "$BACKEND_CONTAINER" node dist/jobs/import-designhof-authoritative-matrix.main.js plan \
+            --workbook /tmp/designhof-matrix-import/designhof.xlsx \
+            --report-dir /tmp/designhof-matrix-import/reports
+
+      - name: Collect reports
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          report_root="$RUNNER_TEMP/designhof-matrix-import-reports"
+          mkdir -p "$report_root"
+          if [ -n "${BACKEND_CONTAINER:-}" ]; then
+            docker cp "$BACKEND_CONTAINER:/tmp/designhof-matrix-import/reports/." "$report_root/" 2>/dev/null || true
+          fi
+          echo "REPORT_ROOT=$report_root" >> "$GITHUB_ENV"
+
+      - name: Upload protected execution reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: designhof-authoritative-matrix-${{ github.run_id }}
+          path: ${{ env.REPORT_ROOT }}
+          if-no-files-found: warn
+          retention-days: 30

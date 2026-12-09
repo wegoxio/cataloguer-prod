@@ -275,6 +275,7 @@ function buildProductRow(row: NormalizedRow, context: CompileContext): ProductRo
   const values = row.values as Record<string, unknown>;
 
   const identity: RowIdentity = {
+    platformId: text(values.platformId),
     externalId: text(values.externalId),
     sku: text(values.sku),
     manufacturerCode: text(values.manufacturerCode),
@@ -350,6 +351,7 @@ function buildRowRelationships(row: NormalizedRow, context: CompileContext): Row
     if (paths.length > 0) {
       result.categoryPaths = paths;
       result.createMissingCategories = categoryRule.createMissing;
+      result.replaceExistingCategories = categoryRule.replaceExisting ?? false;
     }
   }
 

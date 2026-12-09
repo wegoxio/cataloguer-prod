@@ -37,6 +37,7 @@ export interface RowRelationships {
   /** Category paths, outermost level first. */
   categoryPaths?: string[][];
   createMissingCategories?: boolean;
+  replaceExistingCategories?: boolean;
   specifications?: {
     definitionKey: string;
     expectedType: 'TEXT' | 'NUMBER' | 'BOOLEAN' | 'SELECT' | 'DATE' | 'URL';
@@ -118,6 +119,7 @@ export class ProductRelationshipsApplier {
     notes: RelationshipNotes,
     provenance: CategoryProvenance,
   ): Promise<void> {
+    const resolvedCategoryIds: string[] = [];
     for (const path of relationships.categoryPaths ?? []) {
       const label = path.join(' > ');
       const resolved = await this.categories.resolvePath(
@@ -130,6 +132,9 @@ export class ProductRelationshipsApplier {
         // menu, and saying so is more useful than inventing it.
         provenance.blocked.push(label);
         notes.push(`The category "${label}" does not exist, so it was not applied.`);
+        if (relationships.replaceExistingCategories) {
+          throw new Error(`Cannot replace categories because "${label}" does not exist.`);
+        }
         continue;
       }
 
@@ -138,6 +143,7 @@ export class ProductRelationshipsApplier {
       // reconstruct whether the path was already there.
       (resolved.created ? provenance.created : provenance.reused).push(label);
       provenance.associated.push(label);
+      resolvedCategoryIds.push(resolved.id);
 
       await txExecute(
         context.em,
@@ -151,6 +157,15 @@ export class ProductRelationshipsApplier {
         `insert into product_categories (product_id, category_id, organization_id)
            values (?, ?, ?) on conflict do nothing`,
         [productId, resolved.id, context.organizationId],
+      );
+    }
+
+    if (relationships.replaceExistingCategories && resolvedCategoryIds.length > 0) {
+      await txExecute(
+        context.em,
+        `delete from product_categories
+          where product_id = ? and organization_id = ? and category_id not in (?)`,
+        [productId, context.organizationId, resolvedCategoryIds],
       );
     }
   }
